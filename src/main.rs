@@ -27,7 +27,7 @@ fn run(a: &[String]) -> Result<()> {
     let addr: SocketAddr = a[1].parse()?;
     let timeout = Duration::from_secs(45);
     match a[0].as_str() {
-        "receive" => {
+        "receive" if a.len() == 3 => {
             let l = TcpListener::bind(addr)?;
             let key = Identity::generate();
             println!("Recipient   {}", key.to_public());
@@ -35,9 +35,13 @@ fn run(a: &[String]) -> Result<()> {
             s.set_read_timeout(Some(timeout))?;
             let data = age::decrypt(&key, &bounded(s, MAX + 65536)?)?;
             ensure!(data.len() as u64 <= MAX, "file too large");
-            let mut out = fs::File::create_new(&a[2])?;
+            let dest = std::path::Path::new(&a[2]);
+            let mut out = tempfile::NamedTempFile::new_in(
+                dest.parent().unwrap_or(std::path::Path::new(".")),
+            )?;
             out.write_all(&data)?;
-            out.sync_all()?;
+            out.as_file().sync_all()?;
+            out.persist_noclobber(dest)?;
             println!("Saved {} bytes from {peer}", data.len())
         }
         "send" if a.len() == 4 => {
